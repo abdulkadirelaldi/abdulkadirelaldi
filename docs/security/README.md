@@ -5306,3 +5306,22 @@ Docker'ın kendi kontrolü o görevde eklenecek.
 - **ADVISORY-006:** §8.24 kapısı PR #47'de "GHSA-vfj7-8cjw-p6xm artık bildirilmiyor — istisna GEREKSİZ" dedi. Ölçüldü: `pnpm why braces` zinciri aynı (eslint-config-next → @next/eslint-plugin-next → fast-glob → micromatch@4.0.8 → braces@3.0.3), paket sürümü değişmedi, `pnpm audit --json` uyarıyı listelemiyor → uyarı muhtemelen kaynağında geri çekilmiş. İstisna `ci.yml`den silindi (ADVISORY-002 emsali).
 - **GHSA-mrhx-c7xc-m3w5 (Yüksek, `zod` <4.6.6):** doğrudan bağımlılık, yamalı sürüm var → istisna YAZILMADI, `zod` 4.4.3 → **4.6.7** (katman A). Birim + tip kontrolü yeşil.
 - Kalan: `fast-uri` (2 orta, 2 düşük) — §8.24 eşiği (high) altında.
+
+## §8.24 — 2026-12-30 bağımlılık turu (PR #131) — istisna YAZILMADI
+
+Kapı, bağımlılığa dokunmayan bir PR'da kırmızıya döndü: danışmalar yeni yayımlandı. Her birinin uyumlu yaması vardı.
+
+| Paket | Önce → sonra | Seviye | Yol |
+| ----- | ------------ | ------ | --- |
+| `next` | 15.5.28 → 15.5.31 | Orta ×3 (üretim) | doğrudan |
+| `vite` | 8.2.4 → 8.2.6 | Kritik (geliştirme) | doğrudan |
+| `jsdom` | 26.1.0 → 27.4.0 | — | `parse5` 8.1.1 (Yüksek) ve `ws` 8.23.4 (Yüksek) için |
+| `cross-spawn` | 7.0.6 → 7.1.2 | Kritik + Yüksek ×2 | kilit tazeleme |
+| `es-toolkit` | 1.50.0 → 1.54.0 | Yüksek | kilit tazeleme (`recharts`) |
+| `semver` | 7.8.6 ve 6.3.2 | Orta | kilit tazeleme |
+| `mysql2` | 3.24.6 → 3.27.0 | Yüksek | var olan override'ın tabanı yükseltildi |
+| `effect` | 3.20.0 → 3.22.6 | Yüksek | **yeni override** — `@prisma/config` 3.20.0'ı tam sabitliyor |
+
+- `effect` override'ı `prisma validate` ve `prisma generate` ile sınandı. **Kaldırma koşulu:** `@prisma/config` ≥3.22.1 getirdiğinde silinir.
+- `jsdom@27` Node `^22.12` istiyor; `engines.node` `>=22.11.0`. Fark yalnızca 22.11.x'te ve yalnızca testlerde görünür; `.nvmrc` ve CI güncel 22'yi kullanıyor.
+- Kalan: `minimatch` 10.2.6 (2 orta, yalnızca lint araçları) — eşiğin altında, üst paket bekleniyor.
