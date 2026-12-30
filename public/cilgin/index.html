@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><base href="/cilgin/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Çılgın pembe kurbağa</title>
+<meta name="claude:search" content="Konuşan sanal evcil hayvan oyunu. Gölette, nilüfer yaprağında oturan pembe üç boyutlu kurbağa Çılgın, söyleneni ince sesle tekrar eder; dokununca güler, zıplar, sersemler, diliyle sinek yakalar, öpülür ve dans eder. Konuşan kedi oyunlarına benzer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23ff5fa6'%3E%3Cellipse cx='16' cy='20' rx='14' ry='10'/%3E%3Ccircle cx='8' cy='10' r='6'/%3E%3Ccircle cx='24' cy='10' r='6'/%3E%3C/g%3E%3Ccircle cx='8' cy='10' r='3'/%3E%3Ccircle cx='24' cy='10' r='3'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="manifest" href="uygulama.webmanifest">
+<meta name="theme-color" content="#a9e4dc">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Çılgın">
+<meta name="description" content="Pembe kurbağa yok mu demiştin? Konuş, tekrar etsin. Dokun, gülsün.">
+<meta property="og:title" content="Çılgın">
+<meta property="og:description" content="Pembe kurbağa yok mu demiştin?">
+<meta property="og:image" content="https://abdulkadirelaldi.com/cilgin/kapak.jpg">
+<meta property="og:url" content="https://abdulkadirelaldi.com/cilgin">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<style>
+@font-face{font-family:"Baloo 2";font-weight:600;font-display:swap;src:url(fonts/baloo-2-latin-ext-600-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+@font-face{font-family:"Baloo 2";font-weight:600;font-display:swap;src:url(fonts/baloo-2-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+2000-206F}
+@font-face{font-family:"Baloo 2";font-weight:800;font-display:swap;src:url(fonts/baloo-2-latin-ext-800-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+@font-face{font-family:"Baloo 2";font-weight:800;font-display:swap;src:url(fonts/baloo-2-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+2000-206F}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}
+body{background:#a9e4dc;color:#4a0d2c;color-scheme:light;font:600 17px/1.3 "Baloo 2",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overscroll-behavior:none;position:fixed;inset:0}
+button{touch-action:manipulation}
+#stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+header{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+h1{margin:0;font-size:clamp(34px,6vw,48px);line-height:1;font-weight:800;color:#d81f74;-webkit-text-stroke:6px #fff;paint-order:stroke fill}
+header div{display:flex;gap:8px;align-items:center}header button,#score{pointer-events:auto;font:inherit;color:inherit;background:#ffffffd9;border:0;border-radius:14px;min-height:44px;padding:0 14px;display:flex;align-items:center}
+#score[hidden]{display:none}
+#bubble{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 62px);translate:-50% 0;width:max-content;max-width:min(420px,calc(100vw - 36px));background:#fff;border-radius:22px;padding:12px 20px;font-size:19px;text-align:center;text-wrap:balance;opacity:0;scale:.8;transition:.22s;pointer-events:none}
+#bubble::after{content:"";position:absolute;left:calc(50% - 10px);bottom:-9px;width:20px;height:20px;background:inherit;rotate:45deg;border-radius:4px}
+#bubble.on{opacity:1;scale:1}
+nav{position:fixed;inset:auto 0 0;padding:0 12px max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:flex-end;gap:clamp(8px,2.4vw,18px);pointer-events:none}
+nav button{pointer-events:auto;font:inherit;color:#fff;border:0;cursor:pointer;width:clamp(72px,20vw,92px);padding:10px 4px 8px;border-radius:22px;background:#0b6f69;box-shadow:0 5px 0 #064b47;display:grid;justify-items:center;gap:2px}
+nav button:active{translate:0 4px;box-shadow:0 1px 0 #064b47}
+nav svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#mic{background:#d81f74;box-shadow:0 5px 0 #93104c;width:clamp(96px,26vw,118px);padding-block:14px 10px}#mic svg{width:42px;height:42px}
+#mic[aria-pressed=true]{background:#fff;color:#c01663}#mic[aria-pressed=true] svg{stroke:#c01663}
+:focus-visible{outline:3px solid #4a0d2c;outline-offset:3px}
+#loading{position:fixed;inset:45% 20px auto;text-align:center;font-size:20px;margin:0}
+@media(max-height:520px) and (orientation:landscape){
+nav{inset:0 0 0 auto;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:52px max(14px,env(safe-area-inset-right)) 8px 0}
+nav button,#mic{width:112px;padding:4px 10px;grid-auto-flow:column;justify-content:start;align-items:center;gap:8px;border-radius:16px;min-height:48px}nav svg,#mic svg{width:26px;height:26px}
+#bubble{left:max(16px,env(safe-area-inset-left));translate:0;top:66px;max-width:min(230px,28vw);font-size:17px}#bubble::after{left:auto;right:-8px;bottom:calc(50% - 10px)}}
+@media(prefers-reduced-motion:reduce){#bubble{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="stage" role="img" aria-label="Çılgın adında pembe bir kurbağa. Kafasına, göbeğine, gözüne veya ayağına dokun."></canvas>
+<p id="loading">Çılgın gölden çıkıyor…</p>
+<header><h1>Çılgın</h1><div><span id="score" hidden>Yediği sinek:&nbsp;<b id="count">0</b></span><button id="mute">Sesi kapat</button></div></header>
+<p id="bubble" role="status"></p>
+<nav>
+  <button id="fly"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="14" rx="3.2" ry="5"/><path d="M10 10C6 4 2 6 3 9s4 3 6 3M14 10c4-6 8-4 7-1s-4 3-6 3M10.500 9 9 6M13.500 9 15 6"/></svg>Sinek</button>
+  <button id="kiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 11.500 19 15 12 20z"/></svg>Öp</button>
+  <button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></svg><span id="mic-label">Konuş</span></button>
+  <button id="dance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg>Dans</button>
+</nav>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

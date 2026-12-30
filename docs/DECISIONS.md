@@ -2838,3 +2838,14 @@ Sahibi: "her şey sıralı listeli olmasın … bir sokak olsun, çalıştığı
 4. **Claude:** `paket_say` ("Garage için 2 reels teslim ettim"), `paketleri_listele`; `is_ekle` / `is_guncelle` `acil` alır.
 
 **Ölçülen:** `tests/integration/dukkan.test.ts` (kaydet, ay ayrımı, sıfır sınırı, paketsiz red, acil korunur), şema ve MCP birim testleri, e2e (Drive + paket + sayaç yenilemeden sonra kalıcı + acil).
+
+## ADR-059 — `/cilgin`: siteye gömülü statik oyun
+
+**Karar:** Pembe kurbağa oyunu ayrı depoda (`cilgin-kurbaga`) geliştirilir, `araclar/siteye-kopyala.sh`
+ile `public/cilgin` altına kopyalanır; `/cilgin` oraya yeniden yazılır. React'e ve panele dokunmaz.
+
+- **Mikrofon** yalnızca `/cilgin` altında ve aynı kökene açık. Sitenin kalanı kapalı kalır.
+- **CSP:** Statik HTML'e istek başına nonce basılamadığı için bu yolda `script-src 'self'`; satır içi
+  betik yine yasak, diğer direktifler aynı. Sayfada kullanıcı verisi ve oturum işlemi yok.
+- **Arama motorlarına kapalı** (`X-Robots-Tag`): kişisel sayfa, linki olan açar.
+- Kopya burada düzenlenmez; lint ve biçimlendirme dışıdır.
