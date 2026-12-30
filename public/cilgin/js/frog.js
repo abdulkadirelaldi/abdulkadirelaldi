@@ -1,120 +1,159 @@
-// Çılgın'ın modeli ve iskeleti.
+// Çılgın: tek parça derili model, kemikler, gözler ve aksesuarlar.
 import * as THREE from '../vendor/three.module.min.js';
-import { ellipsoid, ball, capsule, blend, surfaceNets } from './sdf.js';
+import { JOINTS, EYE } from './skeleton.js';
 
-const PINK = new THREE.Color('#ff5fa6'), DEEP = new THREE.Color('#e23586'), CREAM = new THREE.Color('#ffd3e2');
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const both = (f) => [f(-1), f(1)];
-const EYE = [0.41, 0.72, 0.16];
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const SIDES = [[-1, 'L'], [1, 'R']];
+const REST = Object.fromEntries(JOINTS.map(([n, , ...p]) => [n, V(...p)]));
 
-export const HEAD_SDF = blend(0.16,
-  ellipsoid(0, 0.3, 0.06, 0.8, 0.44, 0.58), ellipsoid(0, 0.2, 0.3, 0.56, 0.3, 0.4),
-  ...both((s) => ellipsoid(s * 0.5, 0.16, 0.22, 0.27, 0.22, 0.3)), ...both((s) => ball(s * EYE[0], 0.68, 0.06, 0.25)));
-export const BODY_SDF = blend(0.2,
-  ellipsoid(0, 0.62, 0, 0.58, 0.64, 0.5), ellipsoid(0, 0.42, 0.14, 0.52, 0.42, 0.46), ...both((s) => ellipsoid(s * 0.58, 0.34, 0.06, 0.29, 0.33, 0.46)));
-const FOOT_SDF = blend(0.09, ellipsoid(0, 0.06, 0.12, 0.15, 0.065, 0.26), ...[-1, 0, 1].flatMap((i) => [capsule([0, 0.055, 0.2], [i * 0.17, 0.05, 0.46 - Math.abs(i) * 0.07], 0.05), ball(i * 0.18, 0.065, 0.48 - Math.abs(i) * 0.07, 0.08)]));
-const armSdf = (s) => blend(0.08, capsule([0, 0, 0], [s * 0.2, -0.34, 0.12], 0.13, 0.095), capsule([s * 0.2, -0.34, 0.12], [s * 0.1, -0.66, 0.34], 0.095, 0.08),
-  ellipsoid(s * 0.1, -0.7, 0.38, 0.1, 0.07, 0.11), ...[-1, 0, 1].map((i) => ball(s * 0.1 + i * 0.1, -0.73, 0.5 - Math.abs(i) * 0.04, 0.06)));
+/** Dinlenme pozu. h*: bileğin yeri, w*: elin dönüşü, f*: ayağın yeri. */
+export const POSE = {
+  x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, dip: 0.05, hipX: 0, hipZ: 0, bend: 0, lean: 0, turn: 0, hx: 0, hy: 0, hz: 0,
+  hLx: -0.44, hLy: 0.92, hLz: 0.12, hRx: 0.44, hRy: 0.92, hRz: 0.12, wLx: 0, wLz: 0.25, wRx: 0, wRz: -0.25,
+  fLx: -0.24, fLy: 0.12, fLz: 0, fRx: 0.24, fRy: 0.12, fRz: 0, open: 0, lidL: 0.2, lidR: 0.2, low: 0.3, breath: 0, puff: 0,
+};
 
-function mesh(sdf, box, cell, material, paint) {
-  const { positions, normals, index } = surfaceNets(sdf, box, cell), g = new THREE.BufferGeometry(), colors = new Float32Array(positions.length), c = new THREE.Color();
-  for (let i = 0; i < positions.length; i += 3) { c.copy(PINK); paint?.(c, positions[i], positions[i + 1], positions[i + 2], normals[i + 2]); c.toArray(colors, i); }
-  g.setAttribute('position', new THREE.BufferAttribute(positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(normals, 3)); g.setAttribute('color', new THREE.BufferAttribute(colors, 3)); g.setIndex(index);
-  const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; return m;
+const HASH = 'float hh(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}';
+function skinMaterial() {
+  const m = new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ff9cc8') });
+  m.userData.dirt = { value: 0 };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.dirt = m.userData.dirt;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 paint;varying vec4 vPaint;varying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint=paint;vRest=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vPaint;varying vec3 vRest;uniform float dirt;float gDark;float gIn;float gBelly;${HASH}`)
+      .replace('#include <color_fragment>', `float fw=max(fwidth(vPaint.x),.02);gDark=smoothstep(-fw,fw,vPaint.x);gBelly=smoothstep(-.45,.75,vPaint.y);gIn=smoothstep(-.1,.35,vPaint.z);
+        float n1=vn(vRest*9.),n2=vn(vRest*70.);
+        vec3 pink=mix(vec3(.80,.045,.25),vec3(.93,.10,.36),smoothstep(.2,.8,n1));pink=mix(pink,vec3(.60,.018,.22),smoothstep(1.5,.6,vRest.y)*.35);
+        vec3 col=mix(pink,vec3(1.,.44,.40),gBelly);col*=.90+.2*n2;
+        col=mix(col,vec3(.040,.004,.016)*(.7+.7*n1),gDark);col=mix(col,vec3(.30,.008,.035),gIn);
+        float dd=dirt*smoothstep(.50,.62,vn(vRest*6.+4.));col=mix(col,vec3(.16,.09,.04),dd*.85);
+        diffuseColor.rgb=col*mix(.42,1.,vPaint.w);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.44,.36,gBelly),.2,gDark);roughnessFactor=mix(roughnessFactor,.85,dirt*smoothstep(.50,.62,vn(vRest*6.+4.)));')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {vec3 q=vRest*150.;vec3 b=vec3(vn(q),vn(q+31.),vn(q+77.))-.5;normal=normalize(normal+b*mix(.16,.05,gDark));}`)
+      .replace('#include <clearcoat_normal_fragment_maps>', '')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {vec3 g=vRest*230.;vec3 c=floor(g);float r=hh(c);vec3 dir=normalize(vec3(hh(c+3.),hh(c+7.),hh(c+11.))-.5);float tw=pow(max(0.,dot(normalize(normalize(vViewPosition)+vec3(-.3,.5,.3)),dir)),24.);
+        totalEmissiveRadiance+=vec3(1.,.72,.86)*step(.5,r)*smoothstep(.6,.1,length(fract(g)-.5))*tw*2.2*(1.-gDark)*(1.-gBelly*.55)*(1.-gIn);}`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat=mix(.30,1.,gDark)*mix(1.,.12,gIn);material.clearcoatRoughness=mix(.38,.07,gDark);material.sheenColor*=(1.-gDark)*(1.-gIn);');
+  };
+  return m;
 }
-const spots = (list) => (c, x, y, z) => { for (const [a, b, d, r] of list) c.lerp(DEEP, 0.75 * (1 - smooth(r * 0.75, r, Math.hypot(x - a, y - b, z - d)))); };
 
-/** Kafanın ön yüzünün derinliği: ağız ve yanaklar bu yüzeye yapışır. */
-const RX = 0.72, Y0 = -0.16, Y1 = 0.62, GX = 60, GY = 40;
-const depth = new Float32Array((GX + 1) * (GY + 1));
-for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++) {
-  const x = -RX + (2 * RX * i) / GX, y = Y0 + ((Y1 - Y0) * j) / GY; let z = 1.1;
-  for (let k = 0; k < 40 && z > 0; k++) { const d = HEAD_SDF(x, y, z); if (d < 0.001) break; z -= d * 0.9; }
-  depth[j * (GX + 1) + i] = Math.max(0, z);
-}
-function faceZ(x, y) {
-  const fx = Math.min(GX - 0.001, Math.max(0, ((x + RX) / (2 * RX)) * GX)), fy = Math.min(GY - 0.001, Math.max(0, ((y - Y0) / (Y1 - Y0)) * GY)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, d = (a, b) => depth[(j + b) * (GX + 1) + i + a];
-  return (d(0, 0) * (1 - u) + d(1, 0) * u) * (1 - v) + (d(0, 1) * (1 - u) + d(1, 1) * u) * v;
+function decode(buf) {
+  const [n, m] = new Uint32Array(buf, 0, 2); let at = 8; const take = (T, len) => { const a = new T(buf, at, len); at += Math.ceil((len * T.BYTES_PER_ELEMENT) / 4) * 4; return a; };
+  const raw = take(Uint16Array, n * 3), pos = new Float32Array(n * 3); for (let i = 0; i < pos.length; i++) pos[i] = (raw[i] / 65535) * 4 - 1.3;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(take(Int8Array, n * 4), 4, true)); g.setAttribute('paint', new THREE.BufferAttribute(take(Int8Array, n * 4), 4, true));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(take(Uint8Array, n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(take(Uint8Array, n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(take(Uint16Array, m), 1)); return g;
 }
 
-/** Yüze yapışan, her karede yeniden şekillenen şerit. */
-class Patch {
-  constructor(cols, rows, material) {
-    Object.assign(this, { cols, rows }); const g = new THREE.BufferGeometry(), index = [];
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + cols + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((cols + 1) * (rows + 1) * 3), 3)); g.setIndex(index);
-    this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false;
-  }
-  shape(top, bottom, lift) {
-    const p = this.mesh.geometry.attributes.position;
-    for (let j = 0; j <= this.rows; j++) for (let i = 0; i <= this.cols; i++) {
-      const s = -1 + (2 * i) / this.cols, [x, y1] = top(s), [x2, y2] = bottom(s), v = j / this.rows, X = x + (x2 - x) * v, Y = y1 + (y2 - y1) * v;
-      p.setXYZ(j * (this.cols + 1) + i, X, Y, faceZ(X, Y) + lift);
+/** Göz: kutbu öne bakan küre, renk kutuptan uzaklığa göre. */
+function eyeTexture() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 512; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
+  for (const [s, k] of [[0, '#020304'], [0.062, '#020304'], [0.07, '#22343a'], [0.1, '#50696c'], [0.127, '#1b2a30'], [0.137, '#0c1518'], [0.146, '#62cbb8'], [0.21, '#aef5e4'], [0.31, '#74e0cb'], [0.46, '#35a897'], [1, '#1a6b62']]) g.addColorStop(s, k);
+  x.fillStyle = g; x.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const phys = (color, extra) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, ...extra });
+
+export async function createFrog(url) {
+  const geo = decode(await (await fetch(url)).arrayBuffer()), root = new THREE.Group(), bone = {}, list = [];
+  for (const [n, up, ...p] of JOINTS) { const b = new THREE.Bone(); b.name = n; bone[n] = b; list.push(b); const q = up < 0 ? [0, 0, 0] : JOINTS[up].slice(2); b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); (up < 0 ? root : list[up]).add(b); }
+  const skin = skinMaterial(), mesh = new THREE.SkinnedMesh(geo, skin); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; root.updateMatrixWorld(true); root.add(mesh); mesh.bind(new THREE.Skeleton(list));
+
+  const kafa = new THREE.Group(); kafa.position.copy(REST.kafa).negate(); bone.kafa.add(kafa); // kafa içindeki parçalar dünya ölçüsüyle yazılır
+  const dark = phys('#2a0716', { roughness: 0.22 }), ballGeo = new THREE.SphereGeometry(1, 48, 32), eyeMat = new THREE.MeshPhysicalMaterial({ map: eyeTexture(), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03 }), white = new THREE.MeshBasicMaterial({ color: '#fff' });
+  const eyeGeo = ballGeo.clone().rotateX(Math.PI / 2);
+  const eyes = SIDES.map(([s]) => {
+    const g = new THREE.Group(); g.position.set(s * EYE[0], EYE[1], EYE[2] + 0.028); g.rotation.set(-0.02, s * 0.16, 0); g.scale.set(1.04, 0.97, 0.98); kafa.add(g);
+    const eye = new THREE.Mesh(eyeGeo, eyeMat); eye.scale.setScalar(0.226); g.add(eye);
+    const glint = new THREE.Mesh(ballGeo, white); glint.scale.setScalar(0.021); g.add(glint);
+    const cap = (r, a) => new THREE.SphereGeometry(r, 48, 20, 0, Math.PI * 2, 0, a);
+    const upper = new THREE.Group(), um = new THREE.Mesh(cap(0.244, Math.PI * 0.5), dark); um.material.side = THREE.DoubleSide; upper.add(um);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 12, 64).rotateX(Math.PI / 2), dark); upper.add(rim);
+    // Dış köşedeki iki kirpik
+    for (const [k, len, a] of [[0, 0.17, 0.62], [1, 0.13, 0.86]]) {
+      const p = V(Math.sin(a) * 0.236 * s + s * 0.01, 0.004, Math.cos(a) * 0.236), d = V(s * (0.9 + k * 0.2), 0.36 - k * 0.38, 0.32).normalize(), up = V(0, 1, 0);
+      const curve = new THREE.QuadraticBezierCurve3(p, p.clone().addScaledVector(d, len * 0.6), p.clone().addScaledVector(d, len).addScaledVector(up, 0.045)), t = new THREE.TubeGeometry(curve, 12, 0.019, 10), v = t.attributes.position;
+      for (let i = 0; i <= 12; i++) { const c = curve.getPoint(i / 12), w = Math.sqrt(1 - (i / 12) ** 2) + 0.02; for (let j = 0; j <= 10; j++) { const q = i * 11 + j; v.setXYZ(q, c.x + (v.getX(q) - c.x) * w, c.y + (v.getY(q) - c.y) * w, c.z + (v.getZ(q) - c.z) * w); } }
+      t.computeVertexNormals(); upper.add(new THREE.Mesh(t, dark));
     }
-    p.needsUpdate = true;
+    const lower = new THREE.Group(); lower.add(new THREE.Mesh(cap(0.241, Math.PI * 0.5), dark)); const lr = new THREE.Mesh(new THREE.TorusGeometry(0.238, 0.011, 12, 64).rotateX(Math.PI / 2), dark); lower.add(lr);
+    g.add(upper, lower); return { g, eye, glint, upper, lower, s };
+  });
+
+  const cene = new THREE.Group(); cene.position.copy(REST.cene).negate(); bone.cene.add(cene);
+  const tongueMat = phys('#e0445f', { roughness: 0.38 }), tongue = new THREE.Mesh(ballGeo, tongueMat); tongue.scale.set(0.25, 0.045, 0.2); tongue.position.set(0, 1.79, 0.26); tongue.rotation.x = 0.1; cene.add(tongue);
+  const shoot = new THREE.Group(), rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 1, 14).rotateX(Math.PI / 2).translate(0, 0, 0.5), tongueMat), tip = new THREE.Mesh(ballGeo, tongueMat); tip.scale.setScalar(0.07); tip.position.z = 1; shoot.add(rope, tip); shoot.visible = false;
+
+  // Aksesuarlar
+  const wear = {}, put = (name, g, parent = kafa) => { g.traverse((o) => { o.castShadow = true; }); g.visible = false; parent.add(g); wear[name] = g; return g; };
+  {
+    const gold = phys('#e8a92c', { metalness: 0.65, roughness: 0.22 }), ruby = phys('#c2124f', { roughness: 0.05 }), g = put('tac', new THREE.Group());
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.155, 0.07, 48, 1, true), gold); gold.side = THREE.DoubleSide; g.add(band);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283, c = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.15, 12), gold); c.position.set(Math.sin(a) * 0.165, 0.09, Math.cos(a) * 0.165); g.add(c); const b = new THREE.Mesh(ballGeo, i % 2 ? gold : ruby); b.scale.setScalar(0.022); b.position.set(Math.sin(a) * 0.168, 0.17, Math.cos(a) * 0.168); g.add(b); }
+    g.position.set(0, 2.32, 0.05); g.rotation.set(-0.08, 0, -0.08); g.scale.setScalar(1.12);
   }
-}
+  {
+    const pinkM = phys('#ff4f96', { roughness: 0.4, clearcoat: 0.4 }), g = put('fiyonk', new THREE.Group());
+    for (const s of [-1, 1]) { const a = new THREE.Mesh(ballGeo, pinkM); a.scale.set(0.13, 0.085, 0.045); a.position.set(s * 0.12, 0.02, 0); a.rotation.z = s * 0.35; g.add(a); const t = new THREE.Mesh(ballGeo, pinkM); t.scale.set(0.09, 0.035, 0.02); t.position.set(s * 0.07, -0.07, 0.01); t.rotation.z = s * -0.9; g.add(t); }
+    const k = new THREE.Mesh(ballGeo, pinkM); k.scale.setScalar(0.048); g.add(k); g.position.set(0.07, 2.24, 0.2); g.rotation.set(-0.35, 0.1, -0.12); g.scale.setScalar(1.05);
+  }
+  {
+    const frame = phys('#f4d7e1', { roughness: 0.15 }), glass = new THREE.MeshPhysicalMaterial({ color: '#ff4f8f', roughness: 0.05, transparent: true, opacity: 0.28, clearcoat: 1, envMapIntensity: 2 }), g = put('gozluk', new THREE.Group());
+    for (const s of [-1, 1]) { const h = new THREE.Shape(); h.moveTo(0, -0.95); h.bezierCurveTo(-1.6, 0.05, -0.95, 1.1, 0, 0.5); h.bezierCurveTo(0.95, 1.1, 1.6, 0.05, 0, -0.95); const pts = h.getPoints(40).map((p) => V(p.x * 0.27, p.y * 0.27, 0)); const r = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(0, -1), true), 90, 0.02, 10, true), frame), l = new THREE.Mesh(new THREE.ShapeGeometry(h, 24), glass); l.scale.setScalar(0.27); const o = new THREE.Group(); o.add(r, l); o.position.set(s * 0.44, 2.2, 0.49); o.rotation.y = s * 0.14; g.add(o); }
+    const br = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.3, 4, 10).rotateZ(Math.PI / 2), frame); br.position.set(0, 2.24, 0.51); g.add(br);
+  }
+  {
+    const red = phys('#c81e3a', { roughness: 0.75, clearcoat: 0, sheen: 1, sheenColor: new THREE.Color('#ff8a9a') }), fur = phys('#fff6f2', { roughness: 0.95, clearcoat: 0, sheen: 1 }), g = put('bere', new THREE.Group());
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.27, 40, 24, 0, 6.2832, 0, Math.PI / 2), red); c.scale.y = 0.95; g.add(c); const b = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.052, 16, 60).rotateX(Math.PI / 2), fur); g.add(b); const p = new THREE.Mesh(ballGeo, fur); p.scale.setScalar(0.085); p.position.y = 0.3; g.add(p); g.position.set(0, 2.2, 0.0); g.rotation.set(-0.12, 0, 0.06);
+  }
+  {
+    const wool = phys('#22a596', { roughness: 0.9, clearcoat: 0, sheen: 1, sheenColor: new THREE.Color('#b4fff0') }), g = put('atki', new THREE.Group(), bone.boyun); g.position.copy(REST.boyun).negate();
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.06, 18, 48).rotateX(Math.PI / 2 + 0.1), wool); r.position.set(0, 1.56, 0.015); g.add(r); const t = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.26, 6, 16), wool); t.scale.z = 0.5; t.position.set(0.08, 1.38, 0.18); t.rotation.set(-0.12, 0, 0.12); g.add(t);
+  }
 
-export function createFrog() {
-  const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.28, sheen: 0.4, sheenColor: new THREE.Color('#ffb0d0') });
-  const plain = new THREE.MeshPhysicalMaterial({ color: PINK, roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.28 });
-  const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
-  root.add(body); body.add(head); head.position.set(0, 1.06, 0.04);
+  // Köpük: banyoda gövdeye ve kafaya yapışan baloncuklar
+  const foamMat = phys('#ffffff', { roughness: 0.35, clearcoat: 0.6 }), foam = [], spots = [['kafa', 0.1, 2.27, 0.1, 0.12], ['kafa', -0.12, 2.26, 0.12, 0.1], ['kafa', 0, 2.36, 0.05, 0.11], ['kafa', 0.3, 2.42, 0.02, 0.1], ['kafa', -0.36, 2.46, 0.04, 0.09], ['gogus', 0.12, 1.42, 0.1, 0.09], ['gogus', -0.1, 1.34, 0.13, 0.08], ['bel', 0.08, 1.14, 0.18, 0.09], ['bel', -0.12, 1.06, 0.16, 0.1], ['omuzL', -0.28, 1.36, 0.05, 0.07], ['omuzR', 0.3, 1.36, 0.05, 0.07], ['kafa', 0.52, 1.98, 0.2, 0.06], ['kafa', -0.5, 1.98, 0.22, 0.06]];
+  for (const [b, x, y, z, r] of spots) { const g = new THREE.Group(); for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(ballGeo, foamMat), a = i * 2.4, q = i ? r * 0.75 : 0; m.scale.setScalar(r * (i ? 0.45 + ((i * 7) % 5) * 0.07 : 0.7)); m.position.set(Math.cos(a) * q, Math.sin(a) * q * 0.7, Math.sin(a * 1.7) * q * 0.6); g.add(m); } g.position.set(x, y, z).sub(REST[b]); g.scale.setScalar(0); bone[b].add(g); foam.push({ g, v: 0 }); }
 
-  const torso = mesh(BODY_SDF, [[-1, -0.1, -0.7], [1, 1.4, 0.8]], 0.04, skin, (c, x, y, z, nz) => {
-    spots([[0.72, 0.52, 0.12, 0.13], [-0.75, 0.42, 0.2, 0.1], [-0.68, 0.6, -0.08, 0.12]])(c, x, y, z);
-    c.lerp(CREAM, smooth(0.15, 0.55, nz) * (1 - smooth(0.3, 0.42, Math.hypot(x, (y - 0.55) * 0.75))));
-  });
-  torso.name = 'gobek'; body.add(torso);
-  const skull = mesh(HEAD_SDF, [[-0.95, -0.25, -0.65], [0.95, 1.05, 0.85]], 0.036, skin, (c, x, y, z, nz) => {
-    spots([[0.03, 0.72, 0.2, 0.13], [-0.13, 0.62, 0.42, 0.075], [0.17, 0.62, 0.4, 0.09], [0.7, 0.42, 0.22, 0.1], [-0.72, 0.38, 0.2, 0.12]])(c, x, y, z);
-    c.lerp(CREAM, smooth(0.1, -0.02, y - 0.05 * Math.cos(x * 3)) * smooth(-0.2, 0.3, nz));
-  });
-  skull.name = 'kafa'; head.add(skull);
+  root.traverse((o) => { if (o.isMesh && o !== mesh) { o.castShadow = true; o.frustumCulled = false; } });
 
-  const feet = both((s) => { const m = mesh(FOOT_SDF, [[-0.36, -0.04, -0.2], [0.36, 0.2, 0.64]], 0.026, skin); const g = new THREE.Group(); g.position.set(s * 0.62, 0, 0.3); g.rotation.y = s * 0.42; m.name = 'ayak'; g.add(m); root.add(g); return g; });
-  const arms = both((s) => { const m = mesh(armSdf(s), [[-0.42, -0.86, -0.18], [0.42, 0.18, 0.62]], 0.03, skin); const g = new THREE.Group(); g.position.set(s * 0.47, 0.9, 0.16); m.name = 'kol'; g.add(m); body.add(g); return g; });
+  // ---- İki kemikli ters kinematik
+  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qp = new THREE.Quaternion(), tmp = V(), a1 = V(), a2 = V();
+  function limb(up, mid, end, target, pole) {
+    const A = bone[up], B = bone[mid], r1 = REST[mid].clone().sub(REST[up]), r2 = REST[end].clone().sub(REST[mid]), l1 = r1.length(), l2 = r2.length();
+    A.parent.updateWorldMatrix(true, false); root.updateWorldMatrix(true, false);
+    const inv = root.matrixWorld.clone().invert(), s = A.getWorldPosition(V()).applyMatrix4(inv); qp.setFromRotationMatrix(inv.multiply(A.parent.matrixWorld)); // kökün uzayında çözülür
+    const d = tmp.copy(target).sub(s), len = Math.min(l1 + l2 - 0.002, Math.max(Math.abs(l1 - l2) + 0.02, d.length())); d.normalize();
+    const cos = (l1 * l1 + len * len - l2 * l2) / (2 * l1 * len), side = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+    a1.copy(d).multiplyScalar(cos).addScaledVector(side, Math.sqrt(Math.max(0, 1 - cos * cos))).normalize(); const knee = s.clone().addScaledVector(a1, l1), hand = s.clone().addScaledVector(d, len); a2.copy(hand).sub(knee).normalize();
+    q1.setFromUnitVectors(r1.normalize(), a1); A.quaternion.copy(qp).invert().multiply(q1); q2.setFromUnitVectors(r2.normalize(), a2); B.quaternion.copy(q1).invert().multiply(q2); return q2;
+  }
 
-  const white = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.12, clearcoat: 1 }), iris = new THREE.MeshPhysicalMaterial({ color: '#7a1f6b', roughness: 0.2, clearcoat: 1 }), black = new THREE.MeshPhysicalMaterial({ color: '#12060f', roughness: 0.08, clearcoat: 1 }), glint = new THREE.MeshBasicMaterial({ color: '#fff' });
-  const sphere = new THREE.SphereGeometry(1, 40, 28), dot = (r, mat, x, y, z) => { const m = new THREE.Mesh(sphere, mat); m.scale.setScalar(r); m.position.set(x, y, z); return m; };
-  const eyes = both((s) => {
-    const g = new THREE.Group(); g.position.set(s * EYE[0], EYE[1], EYE[2]);
-    const ballMesh = dot(0.228, white, 0, 0, 0); ballMesh.name = 'goz'; const look = new THREE.Group(); look.add(dot(0.155, iris, 0, 0, 0.098), dot(0.122, black, 0, 0, 0.142)); g.add(ballMesh, look);
-    g.add(dot(0.036, glint, 0.05, 0.08, 0.246), dot(0.017, glint, -0.05, -0.045, 0.258));
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.272, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), plain.clone()); lid.material.side = THREE.DoubleSide; g.add(lid);
-    head.add(g); return { look, lid };
-  });
-
-  const flat = (color, extra) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, ...extra });
-  const inside = new Patch(28, 8, flat('#5c0a30')), tongue = new Patch(20, 4, flat('#ff5b7f')), lip = new Patch(28, 1, flat('#a81a5c')); head.add(inside.mesh, tongue.mesh, lip.mesh);
-  const cheeks = both((s) => { const p = new Patch(12, 12, flat('#ff2f7d', { transparent: true, opacity: 0.3, depthWrite: false })); const cx = s * 0.55, cy = 0.2; p.shape((a) => [cx + a * 0.105, cy + 0.085 * Math.sqrt(1 - a * a)], (a) => [cx + a * 0.105, cy - 0.085 * Math.sqrt(1 - a * a)], 0.006); head.add(p.mesh); return p.mesh; });
-  for (const s of [-1, 1]) head.add(dot(0.018, flat('#a81a5c'), s * 0.07, 0.36, faceZ(s * 0.07, 0.36)));
-
-  const sac = new THREE.Mesh(sphere, new THREE.MeshPhysicalMaterial({ color: CREAM, roughness: 0.25, clearcoat: 1 })); sac.position.set(0, -0.06, 0.36); head.add(sac);
-  const shoot = new THREE.Group(), rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1, 14).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshPhysicalMaterial({ color: '#ff5b7f', roughness: 0.3, clearcoat: 1 })), tip = dot(0.085, rope.material, 0, 0, 1); shoot.add(rope, tip); shoot.visible = false;
-
-  const gold = new THREE.MeshPhysicalMaterial({ color: '#ffc22e', metalness: 0.75, roughness: 0.25, clearcoat: 1 }), crown = new THREE.Group();
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.1, 32, 1, true), gold); band.material.side = THREE.DoubleSide; crown.add(band);
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, c = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.17, 4), gold); c.position.set(Math.cos(a) * 0.19, 0.11, Math.sin(a) * 0.19); c.rotation.y = -a; crown.add(c, dot(0.028, i % 2 ? gold : new THREE.MeshPhysicalMaterial({ color: '#25c7b5', roughness: 0.1 }), Math.cos(a) * 0.195, 0.21, Math.sin(a) * 0.195)); }
-  crown.position.set(0, 0.82, 0.06); crown.rotation.set(0.05, 0, -0.1); crown.visible = false; head.add(crown);
-
-  const mouthWorld = new THREE.Vector3();
+  const look = { x: 0, y: 0 }, e = new THREE.Euler();
   return {
-    root, crown, shoot, hit: [torso, skull, ...feet.map((f) => f.children[0]), ...arms.map((a) => a.children[0]), ...root.getObjectsByProperty('name', 'goz')],
-    mouth() { return head.localToWorld(mouthWorld.set(0, 0.12, 0.66)); },
-    apply(p, look) {
+    root, bone, wear, shoot, mesh, foam, skin,
+    mouth: (v = V()) => cene.localToWorld(v.set(0, 1.84, 0.5)), headTop: (v = V()) => kafa.localToWorld(v.set(0, 2.5, 0.1)), chest: (v = V()) => bone.gogus.localToWorld(v.set(0, 0, 0.2)),
+    apply(p, lx, ly) {
+      look.x = lx; look.y = ly;
       root.position.set(p.x, p.y, p.z); root.rotation.set(p.rx, p.ry, p.rz);
-      const sy = Math.max(0.5, 1 + p.squash), sx = 1 / Math.sqrt(sy); body.scale.set(sx, sy, sx); head.rotation.set(p.hx, p.hy + look.x * 0.22, p.hz); 
-      eyes.forEach(({ look: l, lid }, i) => { l.rotation.set(-look.y * 0.45, look.x * 0.5, 0); lid.rotation.x = -1.2 + Math.min(1.03, Math.max(0, i ? p.lidR : p.lidL)) * 2.7; });
-      arms.forEach((a, i) => { const s = i ? 1 : -1, up = i ? p.armR : p.armL, out = i ? p.outR : p.outL; a.rotation.set(-2.15 * up, 0, s * (0.75 * out + 0.12 * up)); });
-      feet.forEach((f, i) => { f.rotation.x = -(i ? p.footR : p.footL) * 0.9; });
-      const w = Math.max(0.05, p.width), open = Math.max(0, p.open), base = 0.17 + 0.03 * open, y = (s) => base + p.smile * 0.12 * s * s - 0.035 * p.smile, drop = (s) => Math.sqrt(Math.max(0, 1 - s * s)) * open * 0.36;
-      const top = (s) => [s * w, y(s)], low = (s) => [s * w, y(s) - drop(s)];
-      inside.mesh.visible = tongue.mesh.visible = open > 0.03; inside.shape(top, low, 0.006);
-      tongue.shape((s) => [s * w * 0.62, y(s * 0.62) - drop(s * 0.62) * (0.58 + 0.3 * s * s)], (s) => [s * w * 0.62, y(s * 0.62) - drop(s * 0.62) * 0.97], 0.012);
-      const thick = (s) => 0.016 * Math.sqrt(Math.max(0, 1 - s ** 6)); lip.shape((s) => [s * (w + 0.012), y(s) + thick(s)], (s) => [s * (w + 0.012), y(s) - thick(s)], 0.014);
-      cheeks.forEach((c) => { c.material.opacity = 0.75 * Math.min(1, Math.max(0, p.blush)); });
-      sac.scale.set(0.42, 0.34, 0.36).multiplyScalar(0.35 + 0.75 * Math.max(0, p.sac)); sac.visible = p.sac > 0.02;
+      bone.kalca.position.set(REST.kalca.x + p.hipX, REST.kalca.y - p.dip, REST.kalca.z); bone.kalca.rotation.set(0, p.turn * 0.4, p.hipZ);
+      bone.bel.rotation.set(p.bend * 0.5, p.turn * 0.3, p.lean * 0.5 - p.hipZ * 0.6); bone.gogus.rotation.set(p.bend * 0.5, p.turn * 0.3, p.lean * 0.5 - p.hipZ * 0.4);
+      const br = 1 + p.breath * 0.02; bone.bel.scale.set(br + p.puff * 0.12, 1, br + p.puff * 0.2); bone.gogus.scale.set(1 / (1 + p.puff * 0.12), 1, 1 / (1 + p.puff * 0.2));
+      bone.boyun.rotation.set(p.hx * 0.4 - p.bend * 0.4, (p.hy + lx * 0.18) * 0.4, p.hz * 0.4); bone.kafa.rotation.set(p.hx * 0.6 - p.bend * 0.4 - ly * 0.1, (p.hy + lx * 0.18) * 0.6, p.hz * 0.6);
+      bone.cene.rotation.x = Math.max(-0.02, p.open) * 0.62; tongue.position.y = 1.775 + 0.045 * Math.min(1, p.open * 3);
+      for (const [s, k] of SIDES) {
+        const hq = limb('omuz' + k, 'dirsek' + k, 'bilek' + k, V(p[`h${k}x`] + p.x * 0, p[`h${k}y`], p[`h${k}z`]), V(s * 0.75, -0.45, -0.6));
+        bone['bilek' + k].quaternion.setFromEuler(e.set(p[`w${k}x`], 0, p[`w${k}z`])); void hq;
+        const fq = limb('uyluk' + k, 'diz' + k, 'ayak' + k, V(p[`f${k}x`], p[`f${k}y`], p[`f${k}z`]), V(s * 0.42, 0.05, 1)).clone();
+        bone['ayak' + k].quaternion.copy(fq.invert()).multiply(q1.setFromEuler(e.set(Math.max(0, p[`f${k}y`] - 0.12) * 1.6, s * 0.3, 0))); // ayak yere paralel kalır
+      }
+      for (const { eye, glint, upper, lower, s } of eyes) {
+        const lid = s < 0 ? p.lidL : p.lidR, ry = lx * 0.42 - s * 0.1, rx = -ly * 0.34; eye.rotation.set(rx, ry, 0);
+        glint.position.set(Math.sin(ry) * 0.226 - 0.012, -Math.sin(rx) * 0.226 + 0.042, 0.228).setLength(0.227); glint.visible = lid < 0.72;
+        upper.rotation.set(-0.86 + lid * 1.42, 0, s * -0.16 * (1 - lid)); lower.rotation.set(Math.PI + 0.82 - (lid > 0.8 ? 0.1 : 0) - p.low * 0.45, 0, s * 0.05);
+      }
     },
+    washUp(dt, n) { foam.forEach((f, i) => { const t = i < n * foam.length ? 1 : 0; f.v += (t - f.v) * Math.min(1, dt * 7); f.g.scale.setScalar(Math.max(1e-4, f.v)); }); },
   };
 }

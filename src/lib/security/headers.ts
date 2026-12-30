@@ -95,7 +95,7 @@ export const PANEL_PERMISSIONS_POLICY = PERMISSIONS_POLICY.replace(
 
 /**
  * ADR-059 — `/cilgin`: siteden bağımsız, statik kurbağa oyunu (`public/cilgin`).
- * Söyleneni tekrar ettiği için mikrofon AYNI KÖKENE açık; ses cihazdan çıkmaz.
+ * Cihaz izni istemez: Permissions-Policy sitenin kalanıyla aynıdır.
  */
 export function isCilginPath(pathname: string): boolean {
   return pathname === '/cilgin' || pathname.startsWith('/cilgin/');
@@ -152,7 +152,6 @@ export function buildSecurityHeaders(context: SecurityHeaderContext): Record<str
   // Kişisel sürpriz: linki olan açar, arama sonuçlarına girmez.
   if (isCilginPath(context.pathname)) {
     headers['X-Robots-Tag'] = PANEL_ROBOTS_HEADER;
-    headers['Permissions-Policy'] = PANEL_PERMISSIONS_POLICY;
   }
 
   return headers;

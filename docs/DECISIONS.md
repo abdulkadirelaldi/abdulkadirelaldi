@@ -2844,7 +2844,8 @@ Sahibi: "her şey sıralı listeli olmasın … bir sokak olsun, çalıştığı
 **Karar:** Pembe kurbağa oyunu ayrı depoda (`cilgin-kurbaga`) geliştirilir, `araclar/siteye-kopyala.sh`
 ile `public/cilgin` altına kopyalanır; `/cilgin` oraya yeniden yazılır. React'e ve panele dokunmaz.
 
-- **Mikrofon** yalnızca `/cilgin` altında ve aynı kökene açık. Sitenin kalanı kapalı kalır.
+- **Cihaz izni yok.** İlk sürümdeki ses tekrarı kaldırıldı (2026-12-30), onunla birlikte `/cilgin` için açılan
+  mikrofon izni de geri kapatıldı. Oyunun kaydı yalnızca tarayıcıda (`localStorage`) durur.
 - **CSP:** Statik HTML'e istek başına nonce basılamadığı için bu yolda `script-src 'self'`; satır içi
   betik yine yasak, diğer direktifler aynı. Sayfada kullanıcı verisi ve oturum işlemi yok.
 - **Arama motorlarına kapalı** (`X-Robots-Tag`): kişisel sayfa, linki olan açar.
