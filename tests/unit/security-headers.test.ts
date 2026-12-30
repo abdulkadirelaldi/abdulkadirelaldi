@@ -83,10 +83,10 @@ describe('buildSecurityHeaders', () => {
     expect(buildSecurityHeaders(publicContext)['Permissions-Policy']).toContain('microphone=()');
   });
 
-  it('ADR-059 — /cilgin: mikrofon aynı kökene açık, aranmaz; benzer yollar etkilenmez', () => {
+  it('ADR-059 — /cilgin: cihaz izni yok, aranmaz; benzer yollar etkilenmez', () => {
     for (const pathname of ['/cilgin', '/cilgin/js/app.js']) {
       const headers = buildSecurityHeaders({ ...publicContext, pathname });
-      expect(headers['Permissions-Policy']).toContain('microphone=(self)');
+      expect(headers['Permissions-Policy']).toContain('microphone=()');
       expect(headers['Permissions-Policy']).toContain('camera=()');
       expect(headers['X-Robots-Tag']).toBe('noindex, nofollow');
       expect(headers['X-Frame-Options']).toBe('DENY');
