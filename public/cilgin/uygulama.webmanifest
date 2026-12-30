@@ -1,0 +1,14 @@
+{
+  "name": "Çılgın",
+  "short_name": "Çılgın",
+  "lang": "tr",
+  "start_url": "/cilgin",
+  "scope": "/cilgin",
+  "display": "standalone",
+  "background_color": "#a9e4dc",
+  "theme_color": "#a9e4dc",
+  "icons": [
+    { "src": "ikon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "ikon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -7,6 +7,7 @@ import {
   buildContentSecurityPolicy,
   buildSecurityHeaders,
   generateNonce,
+  isCilginPath,
   isHttpsRequest,
   isPanelPath,
 } from '@/lib/security/headers';
@@ -80,6 +81,28 @@ describe('buildSecurityHeaders', () => {
     expect(panel).not.toContain('microphone=()');
     expect(panel).toContain('camera=()');
     expect(buildSecurityHeaders(publicContext)['Permissions-Policy']).toContain('microphone=()');
+  });
+
+  it('ADR-059 — /cilgin: mikrofon aynı kökene açık, aranmaz; benzer yollar etkilenmez', () => {
+    for (const pathname of ['/cilgin', '/cilgin/js/app.js']) {
+      const headers = buildSecurityHeaders({ ...publicContext, pathname });
+      expect(headers['Permissions-Policy']).toContain('microphone=(self)');
+      expect(headers['Permissions-Policy']).toContain('camera=()');
+      expect(headers['X-Robots-Tag']).toBe('noindex, nofollow');
+      expect(headers['X-Frame-Options']).toBe('DENY');
+    }
+    expect(isCilginPath('/cilginlik')).toBe(false);
+  });
+
+  it('ADR-059 — statik sayfanın CSP’si yalnızca kendi dosyalarına izin verir', () => {
+    const csp = buildContentSecurityPolicy({
+      nonce: 'abc',
+      isProduction: true,
+      isHttps: true,
+      statikSayfa: true,
+    });
+    expect(csp).toContain("script-src 'self';");
+    expect(csp).not.toContain('nonce-');
   });
 
   it('§8.7 — X-Robots-Tag YALNIZCA panel yollarına eklenir', () => {

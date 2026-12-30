@@ -81,6 +81,8 @@ const nextConfig: NextConfig = {
    */
   async rewrites() {
     return [
+      // ADR-059 — statik oyun; dosyaları `public/cilgin` altında.
+      { source: '/cilgin', destination: '/cilgin/index.html' },
       {
         source: '/.well-known/oauth-protected-resource',
         destination: '/api/v1/oauth/kesif/kaynak',
