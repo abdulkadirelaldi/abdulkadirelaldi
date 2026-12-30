@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { CLAUDE_GERI_DONUS, mcpKaynagi, yonlendirmeEslesir } from '@/lib/oauth/kurallar';
 import { db } from '@/server/db';
+import { addAppDays, appToday } from '@/server/services/_shared';
 import { aracCalistir, aracListesi } from '@/server/services/mcp-araclar';
 import {
   baglantiyiKaldir,
@@ -240,9 +241,11 @@ describe('MCP araçları', () => {
 
   it('ekle → aramayla tik (tek eşleşme) → Google kuyruğu → geri al → güncelle → sil', async () => {
     sonra.mockClear();
+    // Göreli tarih: geçmiş işte metin saat yerine "N gün gecikti" yazar, sabit gün testi eskitir.
+    const gun = addAppDays(appToday(), 10);
     const e = await aracCalistir(
       'is_ekle',
-      { baslik: `${ONEK} Garage 4 reels`, alan: 'KIYI_MEDYA', etiket: 'Garage', gun: '2026-11-28' },
+      { baslik: `${ONEK} Garage 4 reels`, alan: 'KIYI_MEDYA', etiket: 'Garage', gun },
       b,
     );
     expect(e.isError).toBeUndefined();
