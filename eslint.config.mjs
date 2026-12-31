@@ -25,8 +25,6 @@ export default [
       'next-env.d.ts',
       'prisma/migrations/**',
       '.pnpm-store/**',
-      // Ayrı depodan kopyalanır (ADR-059); orada test edilir.
-      'public/cilgin/**',
     ],
   },
 
