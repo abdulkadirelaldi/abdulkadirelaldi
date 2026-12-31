@@ -7,8 +7,6 @@ pnpm-lock.yaml
 next-env.d.ts
 prisma/migrations
 *.min.*
-# Ayrı depodan kopyalanır (ADR-059)
-public/cilgin
 
 # --- MULKIYET SINIRI (§10.1) ---
 # Bu dosyalar Orkestra Sefi'nindir; Backend ajani bicimlendirme dahil dokunamaz.

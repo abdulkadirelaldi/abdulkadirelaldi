@@ -8,7 +8,6 @@ import {
   buildContentSecurityPolicy,
   buildSecurityHeaders,
   generateNonce,
-  isCilginPath,
   isHttpsRequest,
   isPanelPath,
 } from '@/lib/security/headers';
@@ -95,7 +94,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     isProduction,
     isHttps,
     analitikKoken: analitikAyari()?.koken,
-    statikSayfa: isCilginPath(pathname),
   });
 
   const headers = buildSecurityHeaders({ pathname, isProduction, isHttps });

@@ -94,14 +94,6 @@ export const PANEL_PERMISSIONS_POLICY = PERMISSIONS_POLICY.replace(
 );
 
 /**
- * ADR-059 — `/cilgin`: siteden bağımsız, statik kurbağa oyunu (`public/cilgin`).
- * Cihaz izni istemez: Permissions-Policy sitenin kalanıyla aynıdır.
- */
-export function isCilginPath(pathname: string): boolean {
-  return pathname === '/cilgin' || pathname.startsWith('/cilgin/');
-}
-
-/**
  * §8.7 — panel yanıtları arama motorlarına kapalı.
  * `robots.txt`'teki `Disallow` yalnızca bir ricadır; başlık bağlayıcıdır.
  */
@@ -147,11 +139,6 @@ export function buildSecurityHeaders(context: SecurityHeaderContext): Record<str
   if (isPanelPath(context.pathname)) {
     headers['X-Robots-Tag'] = PANEL_ROBOTS_HEADER;
     headers['Permissions-Policy'] = PANEL_PERMISSIONS_POLICY;
-  }
-
-  // Kişisel sürpriz: linki olan açar, arama sonuçlarına girmez.
-  if (isCilginPath(context.pathname)) {
-    headers['X-Robots-Tag'] = PANEL_ROBOTS_HEADER;
   }
 
   return headers;
@@ -213,11 +200,6 @@ export interface CspContext {
    * sayılıyor, betik nonce'la yükleniyor.
    */
   analitikKoken?: string;
-  /**
-   * ADR-059 — derlemeden geçmeyen statik sayfa: HTML'ine istek başına nonce
-   * basılamaz. Betik izni yalnızca `'self'` olur; satır içi betik yine YASAK.
-   */
-  statikSayfa?: boolean;
 }
 
 /**
@@ -253,7 +235,7 @@ export interface CspContext {
  *   politikasında bulunmaları testle kilitli.
  */
 export function buildContentSecurityPolicy(context: CspContext): string {
-  const { nonce, isProduction, isHttps, analitikKoken, statikSayfa = false } = context;
+  const { nonce, isProduction, isHttps, analitikKoken } = context;
 
   const direktifler: Array<[string, string[]]> = [
     ['default-src', ["'self'"]],
@@ -261,7 +243,8 @@ export function buildContentSecurityPolicy(context: CspContext): string {
       'script-src',
       [
         "'self'",
-        ...(statikSayfa ? [] : [`'nonce-${nonce}'`, "'strict-dynamic'"]),
+        `'nonce-${nonce}'`,
+        "'strict-dynamic'",
         ...(isProduction ? [] : ["'unsafe-eval'"]),
       ],
     ],

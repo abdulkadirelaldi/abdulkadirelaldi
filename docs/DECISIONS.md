@@ -2839,14 +2839,7 @@ Sahibi: "her şey sıralı listeli olmasın … bir sokak olsun, çalıştığı
 
 **Ölçülen:** `tests/integration/dukkan.test.ts` (kaydet, ay ayrımı, sıfır sınırı, paketsiz red, acil korunur), şema ve MCP birim testleri, e2e (Drive + paket + sayaç yenilemeden sonra kalıcı + acil).
 
-## ADR-059 — `/cilgin`: siteye gömülü statik oyun
+## ADR-059 — `/cilgin`: siteye gömülü statik oyun (KALDIRILDI)
 
-**Karar:** Pembe kurbağa oyunu ayrı depoda (`cilgin-kurbaga`) geliştirilir, `araclar/siteye-kopyala.sh`
-ile `public/cilgin` altına kopyalanır; `/cilgin` oraya yeniden yazılır. React'e ve panele dokunmaz.
-
-- **Cihaz izni yok.** İlk sürümdeki ses tekrarı kaldırıldı (2026-12-30), onunla birlikte `/cilgin` için açılan
-  mikrofon izni de geri kapatıldı. Oyunun kaydı yalnızca tarayıcıda (`localStorage`) durur.
-- **CSP:** Statik HTML'e istek başına nonce basılamadığı için bu yolda `script-src 'self'`; satır içi
-  betik yine yasak, diğer direktifler aynı. Sayfada kullanıcı verisi ve oturum işlemi yok.
-- **Arama motorlarına kapalı** (`X-Robots-Tag`): kişisel sayfa, linki olan açar.
-- Kopya burada düzenlenmez; lint ve biçimlendirme dışıdır.
+**Karar (2026-12-31):** Pembe kurbağa oyunu yayından kaldırıldı; `/cilgin` artık 404 döner. Yönlendirmesi,
+başlık istisnaları ve gevşek CSP dalı da silindi. Oyunun kaynağı ayrı depoda (`cilgin-kurbaga`) duruyor.
